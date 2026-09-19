@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,16 +30,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -74,7 +85,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -128,6 +138,17 @@ private fun getFileName(context: android.content.Context, uri: Uri): String {
     return result ?: "Unknown"
 }
 
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0) return ""
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    return if (mb >= 1.0) {
+        "%.1f MB".format(mb)
+    } else {
+        "%.0f KB".format(kb)
+    }
+}
+
 private val pdfRendererMutex = Mutex()
 
 @Composable
@@ -164,7 +185,7 @@ fun PdfThumbnail(uri: Uri, modifier: Modifier = Modifier) {
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(androidx.compose.ui.graphics.Color.White),
         contentAlignment = Alignment.Center
     ) {
@@ -182,6 +203,122 @@ fun PdfThumbnail(uri: Uri, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(48.dp),
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecentFileCard(
+    uriString: String,
+    viewModel: PdfViewModel,
+    onOpenUri: (Uri) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val uri = remember(uriString) { uriString.toUri() }
+    val fileName = remember(uriString) { getFileName(context, uri) }
+    val fileSizeStr = remember(uriString) {
+        val size = FileUtil.getFileSize(context, uri)
+        formatFileSize(size)
+    }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    ElevatedCard(
+        onClick = { onOpenUri(uri) },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(150.dp)
+                    .fillMaxWidth()
+            ) {
+                PdfThumbnail(
+                    uri = uri,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "Options",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                FileUtil.sharePdf(context, uri)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                viewModel.removeRecentFile(uriString)
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = fileName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (fileSizeStr.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = fileSizeStr,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -290,11 +427,6 @@ fun NativePdfReaderScreen(
     LaunchedEffect(pdfViewerState, pdfUri) {
         snapshotFlow { Pair(pdfViewerState.firstVisiblePage, pdfViewerState.firstVisiblePageOffset) }
             .collect { (currentPage, currentOffset) ->
-//                if (currentPage == 0 && currentOffset.y <= 1f) {
-//              viewModel.setTopBarVisible(true)
-//                    scrollAccumulator = 0f
-//                }
-//                else
                 if (currentPage == lastPage) {
                     val deltaY = currentOffset.y - lastOffsetY
                     
@@ -305,11 +437,9 @@ fun NativePdfReaderScreen(
                     scrollAccumulator += deltaY
                     
                     if (scrollAccumulator > 25f) {
-                        // Scrolling UP in PDF -> SHOW top bar
                         viewModel.setTopBarVisible(true)
                         scrollAccumulator = 0f
                     } else if (scrollAccumulator < -25f) {
-                        // Scrolling DOWN in PDF -> HIDE top bar
                         viewModel.setTopBarVisible(false)
                         scrollAccumulator = 0f
                     }
@@ -356,11 +486,35 @@ fun NativePdfReaderScreen(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = if (pdfDocument == null && pdfUri == null) Arrangement.Top else Arrangement.Center
     ) {
-        if (pdfDocument == null && pdfUri == null){
+        if (pdfDocument == null && pdfUri == null) {
+            var showClearDialog by remember { mutableStateOf(false) }
+
+            if (showClearDialog) {
+                AlertDialog(
+                    onDismissRequest = { showClearDialog = false },
+                    title = { Text("Clear Recent Files") },
+                    text = { Text("Are you sure you want to clear all recent files from your list?") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showClearDialog = false
+                                viewModel.clearRecentFiles()
+                            }
+                        ) {
+                            Text("Clear All", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showClearDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -375,75 +529,89 @@ fun NativePdfReaderScreen(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(80.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        )
-                        Spacer(Modifier.height(16.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.size(110.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(56.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
                         Text(
-                            "No recent PDFs found",
-                            style = MaterialTheme.typography.bodyLarge,
+                            "No Recent Documents",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Open a PDF file to begin reading",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
-                    Text(
-                        "Recent Files",
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    )
-                    
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Recent Files",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        TextButton(
+                            onClick = { showClearDialog = true }
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear All")
+                        }
+                    }
+
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(140.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        columns = GridCells.Adaptive(150.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        items(recentFiles) { uriString ->
-                            val uri = remember(uriString) { uriString.toUri() }
-                            val fileName = remember(uriString) { getFileName(context, uri) }
-                            ElevatedCard(
-                                onClick = { viewModel.setUri(uri) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    PdfThumbnail(
-                                        uri = uri,
-                                        modifier = Modifier
-                                            .height(160.dp)
-                                            .fillMaxWidth()
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        fileName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                        items(recentFiles, key = { it }) { uriString ->
+                            RecentFileCard(
+                                uriString = uriString,
+                                viewModel = viewModel,
+                                onOpenUri = { uri -> viewModel.setUri(uri) }
+                            )
                         }
                     }
                 }
 
-                Button(
+                ExtendedFloatingActionButton(
                     onClick = { launcher.launch(arrayOf("application/pdf")) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Open New PDF") },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp)
+                        .padding(vertical = 16.dp)
                         .height(56.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open New PDF")
-                }
+                )
             }
         }
 
@@ -502,12 +670,12 @@ fun NativePdfReaderScreen(
                         .padding(bottom = 32.dp + contentPadding.calculateBottomPadding())
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.6f),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
                             text = "${pdfViewerState.firstVisiblePage + 1} / ${pdfDocument?.pageCount ?: 0}",
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelLarge
                         )

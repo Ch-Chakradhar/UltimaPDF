@@ -324,7 +324,7 @@ fun MainScreen(
                         }
                     }
                 ) {
-                    Icon(Icons.Default.ScreenRotation, contentDescription = "Rotate Screen")
+                    Icon(Icons.Default.ScreenRotation, contentDescription = "Rotate Screen", tint = androidx.compose.material3.MaterialTheme.colorScheme.onBackground)
                 }
             }
         }

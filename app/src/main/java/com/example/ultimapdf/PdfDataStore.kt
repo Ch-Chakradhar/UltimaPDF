@@ -87,6 +87,63 @@ object PdfDataStore {
         }
     }
 
+    suspend fun removeRecentFile(context: Context, pdfUri: String) {
+        context.dataStore.edit { preferences ->
+            val serialized = preferences[RECENT_FILES] ?: ""
+            if (serialized.isEmpty()) return@edit
+            val currentList = serialized.split(",").toMutableList()
+            if (currentList.remove(pdfUri)) {
+                preferences[RECENT_FILES] = currentList.joinToString(",")
+                try {
+                    val uri = Uri.parse(pdfUri)
+                    if (uri.scheme == "file") {
+                        val file = File(uri.path ?: return@edit)
+                        val internalDir = File(context.filesDir, "temp_pdfs")
+                        if (file.absolutePath.startsWith(internalDir.absolutePath)) {
+                            file.delete()
+                            file.parentFile?.let { parent ->
+                                if (parent.listFiles()?.isEmpty() == true) {
+                                    parent.delete()
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+
+    suspend fun clearRecentFiles(context: Context) {
+        context.dataStore.edit { preferences ->
+            val serialized = preferences[RECENT_FILES] ?: ""
+            if (serialized.isNotEmpty()) {
+                val currentList = serialized.split(",")
+                currentList.forEach { uriString ->
+                    try {
+                        val uri = Uri.parse(uriString)
+                        if (uri.scheme == "file") {
+                            val file = File(uri.path ?: return@forEach)
+                            val internalDir = File(context.filesDir, "temp_pdfs")
+                            if (file.absolutePath.startsWith(internalDir.absolutePath)) {
+                                file.delete()
+                                file.parentFile?.let { parent ->
+                                    if (parent.listFiles()?.isEmpty() == true) {
+                                        parent.delete()
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+            preferences.remove(RECENT_FILES)
+        }
+    }
+
     fun getViewMode(context: Context): Flow<PdfViewMode> {
         return context.dataStore.data
             .catch { exception ->

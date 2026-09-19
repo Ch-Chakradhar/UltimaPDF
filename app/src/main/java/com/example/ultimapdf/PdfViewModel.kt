@@ -323,6 +323,18 @@ class PdfViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun removeRecentFile(uriString: String) {
+        viewModelScope.launch {
+            PdfDataStore.removeRecentFile(context, uriString)
+        }
+    }
+
+    fun clearRecentFiles() {
+        viewModelScope.launch {
+            PdfDataStore.clearRecentFiles(context)
+        }
+    }
+
     private fun getFileName(context: android.content.Context, uri: Uri): String {
         var result: String? = null
         try {
