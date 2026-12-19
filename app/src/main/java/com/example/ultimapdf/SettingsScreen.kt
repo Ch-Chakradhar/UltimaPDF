@@ -26,7 +26,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -70,7 +72,6 @@ fun SettingsScreen(
             SettingsSection(title = "App Theme") {
                 AppTheme.entries.forEach { theme ->
                     ListItem(
-                        headlineContent = { Text(theme.label) },
                         leadingContent = {
                             RadioButton(
                                 selected = (theme == currentAppTheme),
@@ -84,7 +85,9 @@ fun SettingsScreen(
                                 onClick = { onAppThemeSelected(theme) },
                                 role = Role.RadioButton
                             )
-                    )
+                    ) {
+                        Text(theme.label)
+                    }
                 }
             }
 
@@ -93,7 +96,6 @@ fun SettingsScreen(
             SettingsSection(title = "PDF View Mode") {
                 PdfViewMode.entries.forEach { mode ->
                     ListItem(
-                        headlineContent = { Text(mode.label) },
                         leadingContent = {
                             RadioButton(
                                 selected = (mode == currentMode),
@@ -107,13 +109,27 @@ fun SettingsScreen(
                                 onClick = { onModeSelected(mode) },
                                 role = Role.RadioButton
                             )
-                    )
+                    ) {
+                        Text(mode.label)
+                    }
                 }
             }
             
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             SettingsSection(title = "Page Layout") {
+                val sliderState = rememberSliderState(
+                    value = currentPageGap.toFloat(),
+                    steps = 19,
+                    trackRange = 0f..20f
+                )
+
+                LaunchedEffect(currentPageGap) {
+                    if (!sliderState.isDragging && sliderState.value != currentPageGap.toFloat()) {
+                        sliderState.value = currentPageGap.toFloat()
+                    }
+                }
+
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Page Gap: ${currentPageGap}dp",
@@ -121,10 +137,11 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Slider(
-                        value = currentPageGap.toFloat(),
-                        onValueChange = { onPageGapChanged(it.roundToInt()) },
-                        valueRange = 0f..20f,
-                        steps = 20
+                        state = sliderState,
+                        onValueChange = { newValue ->
+                            sliderState.value = newValue
+                            onPageGapChanged(newValue.roundToInt())
+                        }
                     )
                 }
             }
@@ -133,7 +150,6 @@ fun SettingsScreen(
 
             SettingsSection(title = "Experimental Features") {
                 ListItem(
-                    headlineContent = { Text("Experimental OCR Support") },
                     supportingContent = { Text("Enable text recognition for scanned PDF documents") },
                     trailingContent = {
                         Switch(
@@ -148,7 +164,9 @@ fun SettingsScreen(
                             onValueChange = onOcrToggled,
                             role = Role.Switch
                         )
-                )
+                ) {
+                    Text("Experimental OCR Support")
+                }
             }
 
             Box(

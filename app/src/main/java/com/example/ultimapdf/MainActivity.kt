@@ -33,12 +33,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -57,10 +62,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +76,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,7 +84,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
@@ -234,8 +243,26 @@ fun MainScreen(
     val currentTitle by viewModel.currentTitle.collectAsStateWithLifecycle()
 
     val pdfViewerState = remember(pdfUri) { PdfViewerState() }
+    val searchFieldState = rememberTextFieldState(initialText = searchQuery)
+
+    LaunchedEffect(searchFieldState) {
+        snapshotFlow { searchFieldState.text.toString() }
+            .collect { query ->
+                if (query != viewModel.searchQuery.value) {
+                    viewModel.setSearchQuery(query)
+                }
+            }
+    }
+
+    LaunchedEffect(searchQuery) {
+        if (searchFieldState.text.toString() != searchQuery) {
+            searchFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
+        }
+    }
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     
     BackHandler(enabled = pdfUri != null || isSearching) {
         if (isSearching) {
@@ -364,52 +391,68 @@ fun MainScreen(
                                 .windowInsetsPadding(WindowInsets.statusBars)
                                 .fillMaxWidth()
                         ) {
-                            SearchBar(
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                                inputField = {
-                                    SearchBarDefaults.InputField(
-                                        query = searchQuery,
-                                        onQueryChange = { viewModel.setSearchQuery(it) },
-                                        onSearch = { /* Done via onQueryChange */ },
-                                        expanded = false,
-                                        onExpandedChange = { },
-                                        placeholder = { Text("Search PDF...") },
-                                        leadingIcon = {
-                                            IconButton(onClick = { viewModel.setSearching(false) }) {
-                                                Icon(Icons.Default.Close, contentDescription = "Close search")
+                                shape = SearchBarDefaults.inputFieldShape,
+                                color = SearchBarDefaults.colors().containerColor,
+                                tonalElevation = SearchBarDefaults.TonalElevation,
+                                shadowElevation = SearchBarDefaults.ShadowElevation
+                            ) {
+                                TextField(
+                                    state = searchFieldState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = SearchBarDefaults.InputFieldHeight),
+                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    onKeyboardAction = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        if (totalMatchCount > 0) {
+                                            viewModel.nextMatch()
+                                        }
+                                    },
+                                    placeholder = { Text("Search PDF...") },
+                                    leadingIcon = {
+                                        IconButton(onClick = { viewModel.setSearching(false) }) {
+                                            Icon(Icons.Default.Close, contentDescription = "Close search")
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (totalMatchCount > 0) {
+                                                Text(
+                                                    text = "${currentMatchIndex + 1} of $totalMatchCount",
+                                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                                )
                                             }
-                                        },
-                                        trailingIcon = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                if (totalMatchCount > 0) {
-                                                    Text(
-                                                        text = "${currentMatchIndex + 1} of $totalMatchCount",
-                                                        modifier = Modifier.padding(horizontal = 8.dp)
-                                                    )
-                                                }
-                                                IconButton(
-                                                    onClick = { viewModel.prevMatch() },
-                                                    enabled = totalMatchCount > 0
-                                                ) {
-                                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
-                                                }
-                                                IconButton(
-                                                    onClick = { viewModel.nextMatch() },
-                                                    enabled = totalMatchCount > 0
-                                                ) {
-                                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
-                                                }
+                                            IconButton(
+                                                onClick = { viewModel.prevMatch() },
+                                                enabled = totalMatchCount > 0
+                                            ) {
+                                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.nextMatch() },
+                                                enabled = totalMatchCount > 0
+                                            ) {
+                                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
                                             }
                                         }
+                                    },
+                                    colors = SearchBarDefaults.inputFieldColors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent
+                                    ).copy(
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent
                                     )
-                                },
-                                expanded = false,
-                                onExpandedChange = { },
-                                windowInsets = WindowInsets(0, 0, 0, 0),
-                                content = { }
-                            )
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
