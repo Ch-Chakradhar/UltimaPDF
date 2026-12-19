@@ -14,7 +14,9 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.example.ultimapdf"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
         compileSdkExtension = 13
     }
 
